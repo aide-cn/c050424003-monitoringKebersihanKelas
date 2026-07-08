@@ -190,6 +190,30 @@ class JadwalTugasResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
+                    BulkAction::make('exportExcel')
+                        ->label('Ekspor Excel')
+                        ->icon('heroicon-o-document-text')
+                        ->action(function (Collection $records) {
+                            $records->loadMissing(['petugas', 'ruangKelas', 'penilaian']);
+                            return response()->streamDownload(function () use ($records): void {
+                                $handle = fopen('php://output', 'w');
+                                fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
+                                fputcsv($handle, ['No', 'Petugas', 'Ruang Kelas', 'Tanggal Tugas', 'Status Kebersihan', 'Rating Dosen']);
+                                foreach ($records as $index => $record) {
+                                    $avgRating = $record->penilaian->avg('rating');
+                                    fputcsv($handle, [
+                                        $index + 1,
+                                        $record->petugas?->name ?? '-',
+                                        $record->ruangKelas?->nama_ruangan ?? '-',
+                                        $record->tanggal_tugas?->format('Y-m-d') ?? '-',
+                                        $record->status,
+                                        $avgRating ? number_format($avgRating, 1) . ' / 5' : 'Belum dinilai',
+                                    ]);
+                                }
+                                fclose($handle);
+                            }, 'rekap-jadwal-tugas-' . now()->format('Ymd_His') . '.csv');
+                        })
+                        ->deselectRecordsAfterCompletion(),
                     BulkAction::make('exportPdf')
                         ->label('Ekspor PDF')
                         ->icon('heroicon-o-document-arrow-down')

@@ -36,6 +36,7 @@ Route::middleware('auth:sanctum')->group(function () {
         ->controller(TugasKebersihanController::class)
         ->group(function (): void {
             Route::get('/', 'index');
+            Route::get('/export/excel', 'exportExcel');
             Route::get('/{id}', 'show'); // MENDAFTARKAN FUNGSI SHOW
             Route::post('/update-status', 'updateStatus');
         });

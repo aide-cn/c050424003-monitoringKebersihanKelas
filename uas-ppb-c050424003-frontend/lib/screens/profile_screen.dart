@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../utils/download_helper.dart';
 import 'login_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -16,6 +17,84 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Map<String, dynamic>? _userProfile;
   Uint8List? _avatarBytes;
   bool _isAvatarLoading = false;
+  bool _isExporting = false;
+
+  Future<void> _exportToExcel() async {
+    if (_isExporting) return;
+    
+    setState(() {
+      _isExporting = true;
+    });
+
+    // Show loading SnackBar/dialog
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Row(
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+            ),
+            SizedBox(width: 16),
+            Text('Sedang mengekspor data ke Excel...'),
+          ],
+        ),
+        duration: Duration(days: 1), // keeps it open until dismissed
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+
+    try {
+      final bytes = await ApiService.exportTugasExcel();
+      
+      final String timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+      final String filename = 'rekap_jadwal_tugas_$timestamp.csv';
+      
+      // Call the platform-specific implementation
+      await downloadFile(bytes, filename);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Row(
+              children: [
+                Icon(Icons.check_circle_outline_rounded, color: Colors.white),
+                SizedBox(width: 8),
+                Text('Laporan berhasil diekspor'),
+              ],
+            ),
+            backgroundColor: const Color(0xFF059669),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal mengekspor data: $e'),
+            backgroundColor: Colors.red[700],
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isExporting = false;
+        });
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -587,6 +666,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
+
+                    // Laporan & Unduhan Section
+                    if (widget.role.toLowerCase().trim() == 'dosen' ||
+                        widget.role.toLowerCase().trim() == 'admin' ||
+                        widget.role.toLowerCase().trim() == 'petugas_kebersihan' ||
+                        widget.role.toLowerCase().trim() == 'petugas') ...[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 4, bottom: 8),
+                          child: Text(
+                            'Laporan & Unduhan',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.grey[600],
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Column(
+                          children: [
+                            _buildActionItem(
+                              icon: Icons.table_chart_outlined,
+                              title: 'Ekspor Excel (CSV)',
+                              subtitle: widget.role.toLowerCase().trim() == 'petugas_kebersihan' || widget.role.toLowerCase().trim() == 'petugas'
+                                  ? 'Unduh laporan rekap tugas saya (.csv)'
+                                  : 'Unduh laporan rekap tugas seluruh ruangan (.csv)',
+                              onTap: _exportToExcel,
+                              color: const Color(0xFF059669),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                    ],
 
                     // Settings Section
                     Align(

@@ -73,4 +73,59 @@ class TugasKebersihanController extends Controller
             'data' => $jadwalTugas->fresh(['ruangKelas']),
         ]);
     }
+
+    public function exportExcel(Request $request)
+    {
+        $query = JadwalTugas::query()
+            ->with(['petugas', 'ruangKelas', 'penilaian']);
+
+        if ($request->user()->role === 'petugas_kebersihan') {
+            $query->where('petugas_id', $request->user()->id);
+        }
+
+        // Apply filters if present
+        if ($request->has('ruang_kelas_id') && $request->input('ruang_kelas_id') != '') {
+            $query->where('ruang_kelas_id', $request->input('ruang_kelas_id'));
+        }
+        if ($request->has('petugas_id') && $request->input('petugas_id') != '') {
+            $query->where('petugas_id', $request->input('petugas_id'));
+        }
+        if ($request->has('status') && $request->input('status') != '') {
+            $query->where('status', $request->input('status'));
+        }
+        if ($request->has('dari_tanggal') && $request->input('dari_tanggal') != '') {
+            $query->whereDate('tanggal_tugas', '>=', $request->input('dari_tanggal'));
+        }
+        if ($request->has('sampai_tanggal') && $request->input('sampai_tanggal') != '') {
+            $query->whereDate('tanggal_tugas', '<=', $request->input('sampai_tanggal'));
+        }
+
+        $records = $query->orderBy('tanggal_tugas', 'desc')->get();
+
+        $filename = 'rekap-jadwal-tugas-' . now()->format('Ymd_His') . '.csv';
+
+        return response()->streamDownload(function () use ($records): void {
+            $handle = fopen('php://output', 'w');
+            // Add UTF-8 BOM to make Excel read special characters/accents correctly
+            fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
+            
+            fputcsv($handle, ['No', 'Petugas', 'Ruang Kelas', 'Tanggal Tugas', 'Status Kebersihan', 'Rating Dosen']);
+            
+            foreach ($records as $index => $record) {
+                $avgRating = $record->penilaian->avg('rating');
+                fputcsv($handle, [
+                    $index + 1,
+                    $record->petugas?->name ?? '-',
+                    $record->ruangKelas?->nama_ruangan ?? '-',
+                    $record->tanggal_tugas?->format('Y-m-d') ?? '-',
+                    $record->status,
+                    $avgRating ? number_format($avgRating, 1) . ' / 5' : 'Belum dinilai',
+                ]);
+            }
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        ]);
+    }
 }

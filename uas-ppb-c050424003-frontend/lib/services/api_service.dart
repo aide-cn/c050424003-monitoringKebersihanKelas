@@ -281,6 +281,25 @@ class ApiService {
     }
   }
 
+  static Future<Uint8List> exportTugasExcel() async {
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/tugas-kebersihan/export/excel'),
+        headers: {
+          'Content-Type': 'application/json',
+          if (authToken != null) 'Authorization': 'Bearer $authToken',
+        },
+      );
+      if (response.statusCode == 200) {
+        return response.bodyBytes;
+      } else {
+        throw Exception('Gagal mengekspor data: ${response.statusCode}');
+      }
+    } catch (e) {
+      throw Exception('Error exporting excel: $e');
+    }
+  }
+
   static Future<Map<String, dynamic>> changePassword({
     required String oldPassword,
     required String newPassword,
